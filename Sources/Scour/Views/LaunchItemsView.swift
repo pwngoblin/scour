@@ -53,7 +53,7 @@ final class LaunchModel {
         Task {
             let report = await Task.detached { LaunchItems.remove(targets) }.value
             Usage.shared.record(.launchItems, report)
-            banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
+            banner = report.banner
             selection = []
             scan()
         }
@@ -93,7 +93,7 @@ struct LaunchItemsView: View {
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Button { model.scan() } label: { Image(systemName: "arrow.clockwise") }
                 .help("Rescan (⌘R)")
-                .keyboardShortcut("r").disabled(model.scanning)
+                .disabled(model.scanning)
             
             }
         }
@@ -111,10 +111,12 @@ struct LaunchItemsView: View {
     private var table: some View {
         Table(model.visible, selection: $model.selection) {
             TableColumn("") { (i: LaunchItem) in
-                Circle().fill(i.loaded ? Color.green : Color.secondary.opacity(0.35)).frame(width: 8, height: 8)
+                Image(systemName: i.loaded ? "play.circle.fill" : "circle.dashed")
+                    .foregroundStyle(i.loaded ? Color.green : Color.secondary)
                     .help(i.loaded ? "Running / loaded" : "Not loaded")
+                    .accessibilityLabel(i.loaded ? "Running" : "Not loaded")
             }
-            .width(14)
+            .width(22)
             TableColumn("Label") { (i: LaunchItem) in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(i.label).lineLimit(1)

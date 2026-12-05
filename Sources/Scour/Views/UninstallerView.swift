@@ -132,7 +132,7 @@ final class UninstallerModel {
             }.value
             working = false
             Usage.shared.record(.uninstaller, report)
-            banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
+            banner = report.banner
             if report.removed.contains(where: { $0.standardizedFileURL == app.url.standardizedFileURL }) {
                 apps.removeAll { $0.id == app.id }
                 selectedID = nil; related = []; checked = []
@@ -168,18 +168,18 @@ struct UninstallerView: View {
             }
             Divider()
             HSplitView {
-                appList.frame(minWidth: 240, idealWidth: 300, maxWidth: 420)
-                detail.frame(minWidth: 380, maxWidth: .infinity)
+                appList.frame(minWidth: 270, idealWidth: 300, maxWidth: 420)
+                detail.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .pane(subtitle: "Select an app to see every file it installed. Drop an app here to select it.") {
+        .pane(subtitle: "Remove an app and everything it installed") {
             ToolbarItemGroup(placement: .primaryAction) {
             Picker("Sort", selection: $model.sort) {
                 ForEach(UninstallerModel.SortOrder.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented).frame(width: 140).labelsHidden()
             Button { model.load() } label: { Label("Reload", systemImage: "arrow.clockwise") }
-                .keyboardShortcut("r")
             
             }
         }
@@ -230,7 +230,7 @@ struct UninstallerView: View {
                     .contextMenu { RevealMenu(url: app.url) }
                 }
                 .listStyle(.sidebar)
-                .overlay(alignment: .bottom) {
+                .safeAreaInset(edge: .bottom, spacing: 0) {
                     Text("\(model.visibleApps.count) apps").font(.caption).foregroundStyle(.secondary)
                         .padding(6).frame(maxWidth: .infinity).background(.bar)
                 }
@@ -248,7 +248,7 @@ struct UninstallerView: View {
                 } else {
                     List {
                         ForEach(groupedKinds, id: \.self) { kind in
-                            let rows = model.related.filter { $0.kind == kind }
+                            let rows = model.related.filter { $0.kind == kind }.sorted { $0.size > $1.size }
                             Section {
                                 ForEach(rows) { item in
                                     FoundItemRow(item: item, isOn: Binding(
@@ -256,13 +256,11 @@ struct UninstallerView: View {
                                         set: { on in if on { model.checked.insert(item.id) } else { model.checked.remove(item.id) } }))
                                 }
                             } header: {
-                                HStack(spacing: 8) {
-                                    TriStateCheckbox(state: state(of: rows)) { on in
-                                        for r in rows { if on { model.checked.insert(r.id) } else { model.checked.remove(r.id) } }
-                                    }
+                                HStack {
                                     Label(kind.rawValue, systemImage: kind.symbol)
                                     Spacer()
-                                    Text(Fmt.bytes(rows.reduce(0) { $0 + $1.size })).monospacedDigit()
+                                    let total = rows.reduce(0) { $0 + $1.size }
+                                    if total > 0 { Text(Fmt.bytes(total)).monospacedDigit() }
                                 }
                             }
                         }
@@ -294,35 +292,36 @@ struct UninstallerView: View {
     }
 
     private func header(_ app: InstalledApp) -> some View {
-        HStack(spacing: 16) {
-            FileIcon(url: app.url, size: 64)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(app.name).font(.title2.weight(.semibold))
-                Text(app.version.isEmpty ? app.bundleID : "Version \(app.version) · \(app.bundleID)")
-                    .font(.callout).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1)
+        HStack(spacing: 14) {
+            FileIcon(url: app.url, size: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(app.name).font(.title2.weight(.semibold)).lineLimit(1)
+                Text(app.version.isEmpty ? "No version" : "Version \(app.version)")
+                    .font(.callout).foregroundStyle(.secondary)
                 if let s = model.signature {
-                    Label(s.label + (s.teamID.map { " · Team \($0)" } ?? ""),
-                          systemImage: s.isTrustedPublisher ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(s.isTrustedPublisher ? Color.secondary : Color.orange)
+                    Label(s.isTrustedPublisher ? s.label : s.label, systemImage: s.isTrustedPublisher ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(s.isTrustedPublisher ? Color.secondary : Color.legible(.orange)).lineLimit(1)
+                        .help(s.teamID.map { "Team ID \($0)" } ?? app.bundleID)
                 }
             }
-            Spacer()
+            Spacer(minLength: 8)
             if !model.resolving {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(Fmt.bytes(model.related.reduce(0) { $0 + $1.size })).font(.title2.weight(.semibold).monospacedDigit())
-                    Text("in \(model.related.count) item\(model.related.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                    Text("\(model.related.count) item\(model.related.count == 1 ? "" : "s") found").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(Metrics.page)
-    }
-
-    private func state(of rows: [FoundItem]) -> Bool? {
-        let on = rows.filter { model.checked.contains($0.id) }.count
-        return on == 0 ? false : (on == rows.count ? true : nil)
+        .padding(.horizontal, Metrics.page).padding(.vertical, 14)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Copy Bundle ID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(app.bundleID, forType: .string) }
+            RevealMenu(url: app.url)
+        }
     }
 
     private var groupedKinds: [LibraryLocations.Kind] {
         LibraryLocations.Kind.allCases.filter { k in model.related.contains { $0.kind == k } }
+            .sorted { ($0 == .application ? 0 : 1) < ($1 == .application ? 0 : 1) }
     }
 }

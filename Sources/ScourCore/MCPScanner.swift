@@ -44,6 +44,30 @@ public enum MCPScanner {
                 }
             }
         }
+        out += claudeCodeProjects(home: home)
+        return out
+    }
+
+    /// Claude Code keeps per-project servers under `projects.<path>.mcpServers` in ~/.claude.json (read-only here).
+    static func claudeCodeProjects(home: URL) -> [MCPServer] {
+        let url = home.appendingPathComponent(".claude.json")
+        guard let data = try? Data(contentsOf: url), data.count < 32 << 20,
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let projects = obj["projects"] as? [String: Any] else { return [] }
+        var out: [MCPServer] = []
+        for (path, v) in projects.sorted(by: { $0.key < $1.key }) {
+            guard let p = v as? [String: Any], let servers = p["mcpServers"] as? [String: Any] else { continue }
+            let proj = (path as NSString).lastPathComponent
+            for (name, sv) in servers.sorted(by: { $0.key < $1.key }) {
+                guard let e = sv as? [String: Any] else { continue }
+                let remote = e["url"] != nil
+                var cmd = (e["command"] as? String) ?? (e["url"] as? String) ?? "—"
+                if let a = e["args"] as? [String] { cmd += " " + a.joined(separator: " ") }
+                out.append(MCPServer(id: "Claude Code:\(path):\(name)", name: name, client: "Claude Code · \(proj)", command: cmd,
+                                     configURL: url, containerPath: ["projects", path, "mcpServers"], removable: false,
+                                     envCount: (e["env"] as? [String: Any])?.count ?? 0, remote: remote))
+            }
+        }
         return out
     }
 

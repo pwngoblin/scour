@@ -46,7 +46,7 @@ public enum LibraryLocations {
             case .helpers: return "lock.shield"
             case .plugins, .prefPanes: return "puzzlepiece.extension"
             case .receipts: return "doc.plaintext"
-            case .application: return "app"
+            case .application: return "macwindow"
             }
         }
     }

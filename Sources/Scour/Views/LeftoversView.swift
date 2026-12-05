@@ -63,7 +63,7 @@ final class LeftoversModel {
             checked.subtract(removed)
             working = false
             Usage.shared.record(.leftovers, report)
-            banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
+            banner = report.banner
         }
     }
 }
@@ -81,7 +81,7 @@ struct LeftoversView: View {
         .pane(subtitle: "Support files whose app is no longer on this Mac. Folders that may hold your data are not pre-selected.") {
             ToolbarItemGroup(placement: .primaryAction) {
             Button { model.scan() } label: { Label(model.scanned ? "Rescan" : "Scan", systemImage: "magnifyingglass") }
-                .buttonStyle(.borderedProminent).keyboardShortcut("r").disabled(model.scanning)
+                .buttonStyle(.borderedProminent).disabled(model.scanning)
             
             }
         }

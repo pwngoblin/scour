@@ -96,7 +96,7 @@ struct DeveloperView: View {
         .pane(subtitle: "Caches and build output your tools regenerate on demand.") {
             ToolbarItem(placement: .primaryAction) {
                 Button { model.scan() } label: { Label(model.scanned ? "Rescan" : "Scan", systemImage: "arrow.clockwise") }
-                    .keyboardShortcut("r").disabled(model.scanning).help("Scan (⌘R)")
+                    .disabled(model.scanning).help("Scan (⌘R)")
             }
         }
         .trashConfirmation(isPresented: $confirm, count: model.selectedCount, bytes: model.selectedBytes,

@@ -36,17 +36,16 @@ struct FDABanner: View {
 
     var body: some View {
         if !app.hasFullDiskAccess {
-            HStack(spacing: 10) {
-                Image(systemName: "lock.trianglebadge.exclamationmark").foregroundStyle(.orange)
-                Text("Grant Full Disk Access for complete results. Some folders can't be read without it.")
-                    .font(.callout)
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill").foregroundStyle(Color.legible(.orange))
+                Text("Full Disk Access is off, so some folders can’t be read.").font(.callout)
                 Spacer()
-                Button("Open Settings") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettingsURL) }
-                Button("Re-check") { app.refreshPermissions() }
+                Button("Open Settings…") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettingsURL) }
+                    .controlSize(.small)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.horizontal, 12).padding(.vertical, 6)
             .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
-            .padding(.horizontal, Metrics.page).padding(.bottom, Metrics.tight)
+            .padding(.horizontal, Metrics.page).padding(.vertical, Metrics.tight)
         }
     }
 }
@@ -63,7 +62,7 @@ struct ResultBanner: View {
             Text(text).font(.callout).textSelection(.enabled)
             Spacer()
             Button { onDismiss() } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless).help("Dismiss")
+                .buttonStyle(.borderless).help("Dismiss").accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background((isError ? Color.orange : Color.green).opacity(0.12), in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
@@ -132,7 +131,7 @@ struct FoundItemRow: View {
             }
             Spacer()
             if item.size == 0 && unreadable {
-                Text("No access").font(.callout).foregroundStyle(.orange)
+                Text("No access").font(.callout).foregroundStyle(Color.legible(.orange))
                     .frame(minWidth: 72, alignment: .trailing)
                     .help("macOS blocked reading this folder. Grant Scour Full Disk Access to see its size.")
             } else {
@@ -150,8 +149,8 @@ struct Tag: View {
     var body: some View {
         Text(text).font(.caption2.weight(.medium))
             .padding(.horizontal, 6).padding(.vertical, 1.5)
-            .foregroundStyle(color)
-            .background(color.opacity(0.12), in: Capsule())
+            .foregroundStyle(Color.legible(color))
+            .background(color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -202,20 +201,28 @@ struct ActionBar<Leading: View>: View {
     }
 }
 
+extension Remover.Report {
+    /// Result banner for a Trash operation: the summary, plus the first failure reason if any.
+    var banner: (text: String, error: Bool) {
+        (summary + (failed.first.map { " (\($0.reason))" } ?? ""), !failed.isEmpty)
+    }
+}
+
 extension String {
     var abbreviatingHome: String { (self as NSString).abbreviatingWithTildeInPath }
 }
 
 extension View {
     /// Standard confirmation for every destructive action.
-    func trashConfirmation(isPresented: Binding<Bool>, count: Int, bytes: Int64, extra: String? = nil,
+    func trashConfirmation(isPresented: Binding<Bool>, count: Int, bytes: Int64?, extra: String? = nil,
                            perform: @escaping () -> Void) -> some View {
         confirmationDialog("Move \(count) item\(count == 1 ? "" : "s") to the Trash?",
                            isPresented: isPresented, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive, action: perform)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(Fmt.bytes(bytes)) will be moved to the Trash. You can restore items from the Trash until you empty it."
+            Text((bytes.map { "\(Fmt.bytes($0)) will be moved to the Trash. " } ?? "Files will be moved to the Trash. ")
+                 + "You can restore items from the Trash until you empty it."
                  + (extra.map { "\n\n" + $0 } ?? ""))
         }
     }

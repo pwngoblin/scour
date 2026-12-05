@@ -44,4 +44,13 @@ final class AITests: XCTestCase {
         let obj = try JSONSerialization.jsonObject(with: Data(contentsOf: f)) as! [String: Any]
         XCTAssertEqual(obj["other"] as? Int, 1)
     }
+
+    func testClaudeCodeProjectServers() throws {
+        let h = tmp(); defer { try? FileManager.default.removeItem(at: h) }
+        try #"{"projects":{"/Users/x/app":{"mcpServers":{"db":{"command":"npx","args":["pg"],"env":{"K":"v"}}}},"/Users/x/empty":{"mcpServers":{}}}}"#
+            .write(to: h.appendingPathComponent(".claude.json"), atomically: true, encoding: .utf8)
+        let s = MCPScanner.scan(home: h)
+        XCTAssertEqual(s.count, 1); XCTAssertEqual(s[0].name, "db"); XCTAssertEqual(s[0].client, "Claude Code · app")
+        XCTAssertFalse(s[0].removable); XCTAssertEqual(s[0].envCount, 1)
+    }
 }

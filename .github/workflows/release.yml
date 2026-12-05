@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0          # all branches, to verify the release branch
 
       - name: Resolve version
         id: v
@@ -33,6 +34,15 @@ jobs:
             echo "Invalid version: $V" >&2; exit 1
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Require the release branch
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          # Releases are cut from <version>-release branches only (see docs/RELEASING.md).
+          branch="origin/${VERSION}-release"
+          git rev-parse --verify --quiet "$branch" >/dev/null || { echo "::error::Branch ${VERSION}-release does not exist"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" "$branch" || { echo "::error::$GITHUB_SHA is not on ${VERSION}-release"; exit 1; }
 
       - name: Security gate & tests
         run: |

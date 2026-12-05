@@ -3,10 +3,11 @@
 #   ./build.sh            → build/Scour.app
 #   ./build.sh --dmg      → also build/Scour-<version>.dmg + SHA256SUMS.txt
 #   ./build.sh --install  → also copy to /Applications
+# Environment: SCOUR_VERSION=x.y.z (default below), SCOUR_BUILD=<build number>.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${SCOUR_VERSION:-1.1.0}"
+VERSION="${SCOUR_VERSION:-1.2.0}"
 BUILD_NUM="${SCOUR_BUILD:-$(date +%Y%m%d%H%M)}"
 OUT="build"
 APP="$OUT/Scour.app"

@@ -33,10 +33,11 @@ struct OverviewView: View {
         .pane(subtitle: "Everything runs on this Mac. Nothing is uploaded.") {
             ToolbarItem(placement: .primaryAction) {
                 Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .keyboardShortcut("r").help("Refresh (⌘R)")
+                    .help("Refresh (⌘R)")
             }
         }
         .task { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .scourRefresh)) { _ in refresh() }
         .confirmationDialog("Empty the Trash?", isPresented: $confirmEmpty, titleVisibility: .visible) {
             Button("Empty Trash", role: .destructive) { emptyTrash() }
             Button("Cancel", role: .cancel) {}
@@ -262,36 +263,5 @@ struct StorageSummary: View {
             Text(Fmt.bytes(v)).monospacedDigit()
         }
         .font(.callout)
-    }
-}
-
-extension Pane {
-    var blurb: String {
-        switch self {
-        case .overview: return ""
-        case .uninstaller: return "Remove apps completely, with their support files."
-        case .leftovers: return "Files left behind by apps you already deleted."
-        case .malware: return "Known adware, malware and suspicious persistence."
-        case .launchItems: return "Everything that starts automatically."
-        case .spaceLens: return "Map what takes up space, anywhere on disk."
-        case .aiModels: return "Local LLMs, model caches and MCP servers."
-        case .developer: return "Xcode, package caches and old build folders."
-        case .purgeable: return "Space macOS holds as purgeable."
-        }
-    }
-}
-
-extension Pane {
-    init(tool: UsageTool) {
-        switch tool {
-        case .uninstaller: self = .uninstaller
-        case .leftovers: self = .leftovers
-        case .malware: self = .malware
-        case .launchItems: self = .launchItems
-        case .spaceLens: self = .spaceLens
-        case .aiModels: self = .aiModels
-        case .developer: self = .developer
-        case .purgeable: self = .purgeable
-        }
     }
 }

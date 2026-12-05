@@ -10,7 +10,6 @@ SHA256SUMS.txt
 # Secrets & local data — never commit
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *.p12

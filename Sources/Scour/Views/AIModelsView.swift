@@ -2,7 +2,7 @@ import SwiftUI
 import ScourCore
 
 @MainActor @Observable
-final class AIModel_VM {
+final class AIModelsModel {
     var models: [AIModel] = []
     var servers: [MCPServer] = []
     var caches: [(name: String, url: URL, size: Int64)] = []
@@ -39,7 +39,7 @@ final class AIModel_VM {
                 Remover.trash(AIModelScanner.removalPlan(selected: sel, all: all) + extra, sizes: sizes)
             }.value
             Usage.shared.record(.aiModels, report)
-            banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
+            banner = report.banner
             scanning = false
             scan()
         }
@@ -53,7 +53,7 @@ final class AIModel_VM {
 }
 
 struct AIModelsView: View {
-    @Bindable var model: AIModel_VM
+    @Bindable var model: AIModelsModel
     @State private var confirm = false
     @State private var serverToRemove: MCPServer?
 
@@ -68,10 +68,10 @@ struct AIModelsView: View {
         .pane(subtitle: "Local language models, model caches and MCP servers on this Mac.") {
             ToolbarItemGroup(placement: .primaryAction) {
             Picker("Section", selection: $model.tab) {
-                ForEach(AIModel_VM.Tab.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(AIModelsModel.Tab.allCases) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
             Button { model.scan() } label: { Label("Rescan", systemImage: "arrow.clockwise") }
-                .keyboardShortcut("r").disabled(model.scanning)
+                .disabled(model.scanning)
             
             }
         }

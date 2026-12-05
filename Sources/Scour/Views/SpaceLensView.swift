@@ -3,187 +3,6 @@ import AppKit
 import QuickLook
 import ScourCore
 
-@MainActor @Observable
-final class SpaceModel {
-    var root: FSNode?
-    var current: FSNode?
-    var scanning = false
-    var progressItems = 0
-    var progressBytes: Int64 = 0
-    var progressPath = ""
-    var unreadable = 0
-    var checked: Set<UUID> = []
-    var banner: (text: String, error: Bool)?
-    var target: URL = URL(fileURLWithPath: NSHomeDirectory())
-    var working = false
-    var mode: Mode = .map
-    var selected: UUID?
-    var volume: VolumeSpace?
-    var search = ""
-    var kind: FileKind?
-    var olderThanDays: Int?
-    var previous: ScanSnapshot?
-    var duplicates: [DuplicateGroup] = []
-    var dupChecked: Set<URL> = []
-    var findingDuplicates = false
-    var duplicatesSearched = false
-    var quickLook: URL?
-    private var scanner: SpaceScanner?
-
-    var checkedNodes: [FSNode] {
-        guard let root else { return [] }
-        var out: [FSNode] = []
-        func walk(_ n: FSNode) {
-            if checked.contains(n.id) { out.append(n); return }
-            n.children.forEach(walk)
-        }
-        walk(root)
-        return out
-    }
-    var checkedBytes: Int64 { checkedNodes.reduce(0) { $0 + $1.size } }
-
-    enum Mode: String, CaseIterable, Identifiable { case map = "Folders", files = "Files", duplicates = "Duplicates"; var id: String { rawValue } }
-
-    private var allFiles: [FSNode] {
-        guard let root else { return [] }
-        var out: [FSNode] = []
-        func walk(_ n: FSNode) { for c in n.children { if c.isDirectory { walk(c) } else { out.append(c) } } }
-        walk(root)
-        return out
-    }
-
-    /// Biggest individual files anywhere under the scan root, after search / kind / age filters.
-    var largestFiles: [FSNode] {
-        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let cutoff = olderThanDays.map { Int64(Date().timeIntervalSince1970) - Int64($0) * 86_400 }
-        var out = allFiles.filter { f in
-            (q.isEmpty || f.name.lowercased().contains(q)) && (kind == nil || f.kind == kind)
-                && (cutoff == nil || (f.modified > 0 && f.modified < cutoff!))
-        }
-        out.sort { $0.size > $1.size }
-        return Array(out.prefix(500))
-    }
-
-    /// Children of the current folder matching the search box.
-    func visibleChildren(of n: FSNode) -> [FSNode] {
-        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty ? n.children : n.children.filter { $0.name.lowercased().contains(q) }
-    }
-
-    /// Growth since the previous scan of the same root (nil when unknown or negligible).
-    func delta(_ n: FSNode) -> Int64? {
-        guard let prev = previous, n.isDirectory else { return nil }
-        let d = n.size - (prev.sizes[n.relativePath] ?? 0)
-        return abs(d) >= 10 << 20 ? d : nil
-    }
-
-    func findDuplicates() {
-        let files = allFiles.map { ($0.url, $0.size) }
-        findingDuplicates = true; duplicates = []; dupChecked = []
-        Task {
-            let found = await Task.detached(priority: .userInitiated) { DuplicateFinder.find(files) }.value
-            duplicates = found; findingDuplicates = false; duplicatesSearched = true
-        }
-    }
-
-    /// Select every copy except the oldest one in each group (so one always survives).
-    func selectExtraDuplicates() { dupChecked = Set(duplicates.flatMap { $0.urls.dropFirst() }) }
-    var dupBytes: Int64 { duplicates.reduce(0) { sum, g in sum + g.size * Int64(g.urls.filter { dupChecked.contains($0) }.count) } }
-
-    func removeDuplicates() {
-        // Never remove every copy: keep the oldest if the user ticked the whole group.
-        var urls: [URL] = []
-        for g in duplicates {
-            let picked = g.urls.filter { dupChecked.contains($0) }
-            urls += picked.count == g.urls.count ? Array(picked.dropFirst()) : picked
-        }
-        working = true
-        Task {
-            let report = await Task.detached { Remover.trash(urls) }.value
-            let gone = Set(report.removed.map(\.path))
-            duplicates = duplicates.compactMap { g in
-                let left = g.urls.filter { !gone.contains($0.standardizedFileURL.path) }
-                return left.count > 1 ? DuplicateGroup(size: g.size, urls: left) : nil
-            }
-            dupChecked = []; working = false
-            volume = Purgeable.space(of: target)
-            Usage.shared.record(.spaceLens, report)
-            banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
-        }
-    }
-
-    func toggle(_ n: FSNode) {
-        if checked.contains(n.id) { checked.remove(n.id) } else { checked.insert(n.id) }
-    }
-
-    var breadcrumb: [FSNode] {
-        var out: [FSNode] = []
-        var n = current
-        while let x = n { out.insert(x, at: 0); n = x.parent }
-        return out
-    }
-
-    func scan(_ url: URL, minItemMB: Int) {
-        guard !scanning else { return }
-        target = url
-        scanning = true; root = nil; current = nil; checked = []; banner = nil
-        progressItems = 0; progressBytes = 0; selected = nil
-        search = ""; kind = nil; olderThanDays = nil; duplicates = []; dupChecked = []; duplicatesSearched = false
-        volume = Purgeable.space(of: url)
-        let s = SpaceScanner(); scanner = s
-        let minSize = Int64(max(1, minItemMB)) << 20
-        Task {
-            let (tree, stats) = await Task.detached(priority: .userInitiated) {
-                s.scan(root: url, minItemSize: minSize) { n, b, p in
-                    Task { @MainActor in self.progressItems = n; self.progressBytes = b; self.progressPath = p }
-                }
-            }.value
-            let rootPath = url.standardizedFileURL.path
-            previous = ScanHistory.shared.previous(for: rootPath)
-            ScanHistory.shared.save(tree, root: rootPath)
-            root = tree; current = tree; unreadable = stats.unreadable
-            scanning = false; scanner = nil
-            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
-        }
-    }
-
-    /// Whole-disk scans can be shown as a real percentage: bytes seen vs bytes the volume reports as used.
-    var progressFraction: Double? {
-        guard target.path == "/", let v = volume else { return nil }
-        let used = v.total - v.available
-        return used > 0 ? Double(progressBytes) / Double(used) : nil
-    }
-
-    func cancel() { scanner?.cancel() }
-
-    func open(_ n: FSNode) { if n.isDirectory && !n.children.isEmpty { current = n } }
-
-    func remove() {
-        let nodes = checkedNodes
-        working = true
-        Task {
-            let sizes = Dictionary(nodes.map { ($0.url, $0.size) }, uniquingKeysWith: { a, _ in a })
-            let report = await Task.detached { Remover.trash(nodes.map(\.url), sizes: sizes) }.value
-            let removed = Set(report.removed.map(\.path))
-            for n in nodes where removed.contains(n.url.standardizedFileURL.path) {
-                if current.map({ isAncestor(n, of: $0) }) == true { current = n.parent }
-                n.removeFromParent()
-            }
-            checked = []; selected = nil
-            volume = Purgeable.space(of: target)
-            working = false
-            Usage.shared.record(.spaceLens, report)
-            banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
-        }
-    }
-
-    private func isAncestor(_ a: FSNode, of b: FSNode) -> Bool {
-        var n: FSNode? = b
-        while let x = n { if x === a { return true }; n = x.parent }
-        return false
-    }
-}
-
 struct SpaceLensView: View {
     @Bindable var model: SpaceModel
     @AppStorage("space.minItemMB") private var minItemMB = 2
@@ -218,7 +37,7 @@ struct SpaceLensView: View {
                     model.scan(model.target, minItemMB: minItemMB)
                 }
                 .menuStyle(.button).buttonStyle(.borderedProminent).fixedSize()
-                .keyboardShortcut("r").disabled(model.scanning)
+                .disabled(model.scanning)
             }
             
             }
@@ -467,7 +286,7 @@ private struct SpaceRow: View {
                 Text(Fmt.bytes(node.size)).font(.callout.monospacedDigit())
                 if let d = delta {
                     Text((d > 0 ? "▲ " : "▼ ") + Fmt.bytes(abs(d))).font(.caption2.monospacedDigit())
-                        .foregroundStyle(d > 0 ? Color.orange : Color.green)
+                        .foregroundStyle(Color.legible(d > 0 ? .orange : .green))
                         .help("Change since your last scan of this folder")
                 } else {
                     Text(frac < 0.001 ? "<0.1%" : frac.formatted(.percent.precision(.fractionLength(frac < 0.1 ? 1 : 0))))
@@ -487,6 +306,7 @@ private struct SpaceRow: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { open(node) }
         .draggable(node.url)
+        .accessibilityAction(named: "Open") { open(node) }
         .contextMenu {
             if node.isDirectory && !node.children.isEmpty { Button("Open") { open(node) } }
             if !node.isDirectory { Button("Quick Look") { quickLook(node.url) } }
@@ -533,112 +353,5 @@ private struct CoverageStrip: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.callout.weight(.medium).monospacedDigit())
         }
-    }
-}
-
-// MARK: - Treemap
-
-struct TreemapView: View {
-    let node: FSNode
-    @Binding var hovered: UUID?
-    let checked: Set<UUID>
-    let selected: UUID?
-    let select: (FSNode) -> Void
-    let open: (FSNode) -> Void
-
-    private static let hues: [Double] = [0.60, 0.50, 0.75, 0.38, 0.92, 0.08, 0.14, 0.66, 0.44, 0.83]
-
-    var body: some View {
-        GeometryReader { geo in
-            let items = Array(node.children.prefix(60))
-            let weights = items.map { Double($0.size) } + (node.otherSize > 0 ? [Double(node.otherSize)] : [])
-            let rects = Treemap.layout(weights, in: CGRect(origin: .zero, size: geo.size))
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, c in
-                    let r = rects[i].insetBy(dx: 1.5, dy: 1.5)
-                    if r.width > 2 && r.height > 2 {
-                        tile(c, hue: Self.hues[i % Self.hues.count], rect: r)
-                    }
-                }
-                if node.otherSize > 0, let r = rects.last?.insetBy(dx: 1.5, dy: 1.5), r.width > 2, r.height > 2 {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(.quaternary.opacity(0.6))
-                        .overlay(alignment: .topLeading) {
-                            if r.width > 80 && r.height > 36 {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("\(node.otherCount.formatted()) smaller items").font(.caption.weight(.medium))
-                                    Text(Fmt.bytes(node.otherSize)).font(.caption2.monospacedDigit())
-                                }
-                                .foregroundStyle(.secondary).padding(8)
-                            }
-                        }
-                        .frame(width: r.width, height: r.height)
-                        .offset(x: r.minX, y: r.minY)
-                }
-            }
-        }
-        .animation(.smooth(duration: 0.25), value: node.id)
-    }
-
-    private func fill(_ hue: Double, depth: Int, lit: Bool) -> Color {
-        Color(hue: hue, saturation: depth == 0 ? 0.55 : 0.42, brightness: (depth == 0 ? 0.62 : 0.74) + (lit ? 0.12 : 0))
-    }
-
-    private func tile(_ c: FSNode, hue: Double, rect r: CGRect) -> some View {
-        let isHover = hovered == c.id
-        let isChecked = checked.contains(c.id)
-        let isSel = selected == c.id
-        let showLabel = r.width > 64 && r.height > 34
-        // Peek one level into big folders so large nested items are visible without drilling.
-        let nested = c.isDirectory && r.width > 150 && r.height > 110 && !c.children.isEmpty
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(fill(hue, depth: 0, lit: isHover))
-            if nested {
-                let inner = CGRect(x: 5, y: 40, width: r.width - 10, height: r.height - 45)
-                let kids = Array(c.children.prefix(14))
-                let rs = Treemap.layout(kids.map { Double($0.size) }, in: inner)
-                ForEach(Array(kids.enumerated()), id: \.element.id) { k, kid in
-                    let kr = rs[k].insetBy(dx: 1, dy: 1)
-                    if kr.width > 2 && kr.height > 2 {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(fill(hue, depth: 1, lit: false).opacity(checked.contains(kid.id) ? 1 : 0.85))
-                            .overlay(alignment: .topLeading) {
-                                if kr.width > 56 && kr.height > 20 {
-                                    Text(kid.name).font(.system(size: 10, weight: .medium)).lineLimit(1)
-                                        .foregroundStyle(.white.opacity(0.92)).padding(.horizontal, 4).padding(.top, 3)
-                                }
-                            }
-                            .frame(width: kr.width, height: kr.height)
-                            .offset(x: kr.minX, y: kr.minY)
-                            .help("\(kid.name) · \(Fmt.bytes(kid.size))")
-                    }
-                }
-            }
-            if showLabel {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    Text(Fmt.bytes(c.size)).font(.system(size: 11).monospacedDigit()).opacity(0.85)
-                }
-                .foregroundStyle(.white).shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
-                .padding(8)
-            }
-            if isChecked {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.red.opacity(0.28))
-                Image(systemName: "trash.fill").font(.caption).foregroundStyle(.white).padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            }
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isChecked ? Color.red : (isSel ? Color.white : Color.white.opacity(0.12)),
-                              lineWidth: isChecked || isSel ? 2.5 : 1)
-        }
-        .frame(width: r.width, height: r.height)
-        .contentShape(Rectangle())
-        .offset(x: r.minX, y: r.minY)
-        .onHover { hovered = $0 ? c.id : (hovered == c.id ? nil : hovered) }
-        .onTapGesture(count: 2) { open(c) }
-        .onTapGesture { select(c) }
-        .contextMenu { RevealMenu(url: c.url) }
-        .help("\(c.name) · \(Fmt.bytes(c.size))")
     }
 }

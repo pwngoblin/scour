@@ -18,9 +18,9 @@
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSSupportsAutomaticTermination</key><false/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Scour asks Finder to move administrator-owned items to the Trash, so macOS can show its standard password prompt.</string>
+    <string>Scour asks Finder to move administrator-owned items to the Trash, and to empty the Trash when you ask it to.</string>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsArbitraryLoads</key><false/></dict>
-    <key>NSHumanReadableCopyright</key><string>Local build. No telemetry.</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Scour contributors. MIT License. No telemetry.</string>
 </dict>
 </plist>

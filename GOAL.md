@@ -1,28 +1,19 @@
-# GOAL: Scour 1.1
+# GOAL: Scour 1.2.0 public release prep
 
-**One sentence:** a fast, trustworthy, HIG-native Mac cleaner that shows exactly what it will remove,
-and covers what a developer's Mac actually fills up with (apps, caches, build folders, Docker, AI models).
+**One sentence:** a clean, documented repo with no personal data that can be made public, plus a verified DMG, and an Uninstaller that looks right.
 
 ## Stop rule
-When every **P0** box below is checked, the assistant replies **"STOP PROJECT WORK"** and does nothing further
-until the user writes a new goal. No new features, no polishing passes, no "while I'm here" refactors.
+When every box is checked, reply **"STOP PROJECT WORK"** and stop. Making the repo public, force-pushing, tagging and publishing releases are
+the owner's decisions: they are prepared, never done by the assistant.
 
-## P0 — must ship for 1.1
-- [x] Scanner: whole-disk scan < 30 s on a 500 GB SSD, sizes match System Settings within the unreadable gap (15 s, 2026-12-05)
-- [x] HIG shell: title-bar subtitle + toolbar actions, grouped forms, tabbed Settings
-- [x] Overview dashboard + tiny private stats file (space cleaned, items, per-tool chart)
-- [x] Space Lens: treemap, files, duplicates, filters, growth vs last scan, Quick Look, drag out
-- [x] AI & MCP pane (Ollama, LM Studio, HF… + MCP servers)
-- [x] Developer Junk (Xcode, package caches, project build folders)
-- [x] Empty Trash with confirmation
-- [x] Security audit pass; findings fixed (2026-12-05: MCP backup permissions)
-- [x] Docker: images, containers, volumes, build cache listed with sizes; removal via Docker itself, volumes never pre-selected
-- [x] Purge preview: user sees exactly what each purge action will do/delete before confirming; snapshots individually selectable
-- [x] Uninstaller redesign (clear list → detail → grouped files, obvious primary action)
-- [x] Tests green, `scripts/security_gate.sh` green, KNOWLEDGEBASE.md + README updated, app built and installed to /Applications
+## P0
+- [x] Sensitive-data audit of tree, history and release binary; findings reported to the owner (history: author email in every commit)
+- [x] Uninstaller UI redone and checked against a real screenshot
+- [x] Code cleanup: dead code, naming, no warnings (`-warnings-as-errors` as in CI)
+- [x] Docs: README (install, features, security model, build), LICENSE, SECURITY.md, CONTRIBUTING.md, KNOWLEDGEBASE trimmed of personal narrative
+- [x] Repo hygiene: .gitignore, CI/release workflows reviewed for public repo, issue/PR templates, CLAUDE.md self-contained
+- [x] Version 1.2.0; DMG + SHA256SUMS built locally and verified (mounts, signature, no personal paths inside)
+- [x] Tests + security gate green
 
-## P1 — only if the user asks
-- Per-project Claude Code MCP servers · second pass on Leftovers/Malware/Launch Agents rows · Docker live-daemon verification
-
-## Non-goals (explicitly out)
-Scheduled scans, menu-bar gauge, live scan results, incremental scan cache, auto-update, any network code, accounts/telemetry.
+## Non-goals
+New features, new panes, history rewrite or repo visibility changes without the owner's say-so.

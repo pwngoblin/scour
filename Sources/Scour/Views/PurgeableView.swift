@@ -149,7 +149,7 @@ struct PurgeableView: View {
         .pane(subtitle: "Space macOS reports as available but still uses for snapshots, caches and offloaded files.") {
             ToolbarItem(placement: .primaryAction) {
                 Button { model.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .keyboardShortcut("r").disabled(model.busy != nil).help("Refresh (⌘R)")
+                    .disabled(model.busy != nil).help("Refresh (⌘R)")
             }
         }
         .task { model.refresh() }
