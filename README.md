@@ -1,0 +1,81 @@
+# Scour
+
+A lean, native, offline Mac cleaner. Pure Swift + SwiftUI, zero dependencies, ~41 MB idle memory.
+
+| Feature | What it does |
+|---|---|
+| **Uninstaller** | Removes an app with its preferences, caches, containers, saved state, logs, crash reports, launch agents/daemons, privileged helpers and install receipts. You can also reset an app (remove its data, keep the app). Drag and drop is supported. |
+| **Leftovers** | Finds support files from apps that are no longer installed. It checks against the apps on disk and against LaunchServices. |
+| **Malware Scan** | Offline scan for known indicators (paths, launchd labels, bundle IDs, SHA-256) plus persistence heuristics: temp-folder or hidden programs, fake `com.apple.*` jobs, `curl \| sh` loaders, hidden unsigned binaries and broken signatures. Has a quick mode and a deep mode. |
+| **Launch Agents** | Shows every user agent, global agent and daemon: running state, code signature and missing programs. You can stop a job for this session or remove it. |
+| **Space Lens** | Scans the home folder, the whole disk or any folder into a size treemap you can drill into. Small items are grouped so memory stays bounded. |
+| **Purgeable Space** | Shows purgeable space. Can delete local Time Machine snapshots, ask macOS to purge, or force a release by filling the disk with a temporary file, with a safety floor. |
+
+Every removal goes to the **Trash**, so it can be undone. Root-owned items are passed to Finder, which shows the standard macOS administrator prompt. Scour itself never runs as root.
+
+## Build & run
+
+Requires Xcode 16+ (or matching Command Line Tools) on macOS 14+.
+
+```bash
+git clone <your-repo-url> Scour && cd Scour
+./build.sh                 # → build/Scour.app
+./build.sh --install       # also copies to /Applications
+./build.sh --dmg           # also build/Scour-<ver>.dmg + SHA256SUMS.txt
+open build/Scour.app
+```
+
+Development loop:
+
+```bash
+swift build && swift run Scour
+swift test
+./scripts/security_gate.sh
+```
+
+### First launch (unsigned build)
+
+```bash
+xattr -cr /Applications/Scour.app
+```
+
+### Permissions
+
+1. **Full Disk Access** (needed for complete results): System Settings › Privacy & Security › Full Disk Access › add Scour. The in-app banner links straight to it.
+2. **Automation › Finder**: macOS asks the first time you remove an administrator-owned item, such as a file in `/Library/LaunchDaemons`.
+
+## Custom malware signatures
+
+Put a `signatures.json` in `~/Library/Application Support/Scour/`. Settings › Reveal Folder opens that folder. The schema is the same as `Sources/ScourCore/BuiltinSignatures.swift`:
+
+```json
+{ "version": "local-1",
+  "families": [ { "name": "Example", "severity": "high",
+                  "paths": ["~/Library/LaunchAgents/com.bad.agent.plist"],
+                  "labels": ["com.bad.*"], "bundleIDs": ["com.bad.app"],
+                  "sha256": ["<64 hex chars>"] } ] }
+```
+
+Invalid files are rejected as a whole and reported in the app. Overly broad patterns such as `~/*` are refused.
+
+## CI/CD
+
+- `.github/workflows/ci.yml` runs on every push and PR: security gate, warnings-as-errors build, unit tests, bundle and signature verification, and CodeQL (`security-extended`).
+- `.github/workflows/release.yml` runs on a `v*.*.*` tag or manually. It builds the ad-hoc signed `.app`, `.dmg` and `SHA256SUMS.txt` and publishes a GitHub Release.
+- All actions are pinned to commit SHAs. The top-level `permissions: {}` and write access are granted only to the release job.
+
+**One-time GitHub setup** (required so releases need your approval):
+
+1. Repo › Settings › Environments › **New environment** › name it `production`.
+2. Tick **Required reviewers**, add yourself, and save.
+3. Optionally, under Deployment branches and tags, allow only tags matching `v*.*.*`.
+
+Then release:
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0   # approve the run in the Actions tab
+```
+
+## Why native and not a Mac-hosted PWA?
+
+The global rules (§4B) classify file cleaners as native macOS apps. Scour needs direct file-system, launchd, LaunchServices and code-signing access, and it has **no reason to be reachable over the network**. Running it as a LAN or Teleport web service would expose file deletion over the network. So the app opens no sockets, and the LAN, Teleport, mTLS and passkey requirements don't apply.

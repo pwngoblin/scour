@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (x.y.z) — a tag v<version> is created'
+        required: true
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: macos-latest
+    environment: production   # Required reviewers gate every release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Resolve version
+        id: v
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then V="$INPUT_VERSION"; else V="${REF_NAME#v}"; fi
+          if ! printf '%s' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Invalid version: $V" >&2; exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Security gate & tests
+        run: |
+          ./scripts/security_gate.sh
+          swift build -c release -Xswiftc -warnings-as-errors
+          swift test
+
+      - name: Build app + DMG
+        env:
+          SCOUR_VERSION: ${{ steps.v.outputs.version }}
+          SCOUR_BUILD: ${{ github.run_number }}
+        run: ./build.sh --dmg
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release create "v$VERSION" \
+            "build/Scour-$VERSION.dmg" build/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Scour $VERSION" \
+            --notes "Ad-hoc signed build. First launch: \`xattr -cr /Applications/Scour.app\`. Verify with \`shasum -a 256 -c SHA256SUMS.txt\`." \
+            --target "$GITHUB_SHA"

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- App Sandbox is intentionally OFF: a system cleaner must read ~/Library, /Library and
+         other apps' bundles, which the sandbox forbids. Hardened Runtime is ON (see build.sh). -->
+    <key>com.apple.security.automation.apple-events</key><true/>
+</dict>
+</plist>

@@ -1,0 +1,24 @@
+# Build artifacts
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+*.dmg
+SHA256SUMS.txt
+
+# Secrets & local data — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.db
+*.sqlite*
+
+# OS / tooling
+.DS_Store
+node_modules/
+venv/
