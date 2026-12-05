@@ -64,16 +64,18 @@ Invalid files are rejected as a whole and reported in the app. Overly broad patt
 - `.github/workflows/release.yml` runs on a `v*.*.*` tag or manually. It builds the ad-hoc signed `.app`, `.dmg` and `SHA256SUMS.txt` and publishes a GitHub Release.
 - All actions are pinned to commit SHAs. The top-level `permissions: {}` and write access are granted only to the release job.
 
-**One-time GitHub setup** (required so releases need your approval):
+**GitHub setup (done):** the repo is private. The `production` environment exists and only deploys
+from `v*.*.*` tags. GitHub Free doesn't allow *Required reviewers* on private repos. Releases are still
+manual, because only the owner can push a version tag or run the workflow. If the account moves to Pro,
+add the rule: Settings › Environments › `production` › **Required reviewers** › add yourself.
 
-1. Repo › Settings › Environments › **New environment** › name it `production`.
-2. Tick **Required reviewers**, add yourself, and save.
-3. Optionally, under Deployment branches and tags, allow only tags matching `v*.*.*`.
+CodeQL results aren't uploaded, because code scanning on private repos needs Advanced Security. The CI
+job reads the results itself and fails on any finding with security-severity ≥ 7.0 (high/critical).
 
 Then release:
 
 ```bash
-git tag v1.0.0 && git push origin v1.0.0   # approve the run in the Actions tab
+git tag v1.0.0 && git push origin v1.0.0   # builds the .dmg + SHA256SUMS and publishes a Release
 ```
 
 ## Why native and not a Mac-hosted PWA?

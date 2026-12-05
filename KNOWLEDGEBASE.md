@@ -44,6 +44,11 @@
 - Space Lens min item 2 MB (setting). "/" scan skips /System/Volumes, /Volumes, /dev, /net, /home.
 - Purge floor 5 GB (setting), 15 min limit, stops when purgeable < 256 MB or system stops releasing for 20 s.
 
+## Repo / CI
+- GitHub: `pwngoblin/scour` (private, branch `main`). Env `production`: tag policy `v*.*.*`; no required
+  reviewers (GitHub Free blocks them on private repos; user chose to stay private 2026-11-14).
+- CI CodeQL: `upload: never` (no Advanced Security on Free private repos), so the job fails on its own when security-severity is ≥ 7.0.
+
 ## Status
 - Built & verified: all 6 features, 24 unit tests + 1 opt-in smoke test, release build clean, gate passing.
 - 2026-11-14 UI pass (driven via screencapture + synthetic clicks): all 7 panes exercised read-only.

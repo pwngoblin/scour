@@ -33,7 +33,7 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: read
-      security-events: write
+      actions: read          # needed by CodeQL on private repos
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -45,6 +45,23 @@ jobs:
           queries: security-extended
       - name: Build for analysis
         run: swift build -c release
+      # Private repo on GitHub Free: no code-scanning upload (needs Advanced Security),
+      # so results stay in the runner and this job enforces the gate itself.
       - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           category: /language:swift
+          upload: never
+          output: codeql-results
+      - name: Fail on high/critical findings (security-severity >= 7.0)
+        run: |
+          set -euo pipefail
+          sarif=$(ls codeql-results/*.sarif)
+          jq -r '.runs[] | ([.tool.driver.rules[]?, .tool.extensions[]?.rules[]?]
+                   | map({key: .id, value: ((.properties["security-severity"] // "0") | tonumber)}) | from_entries) as $sev
+                 | .results[] | "\($sev[.ruleId] // 0)\t\(.ruleId)\t\(.locations[0].physicalLocation.artifactLocation.uri // "?"):\(.locations[0].physicalLocation.region.startLine // 0)\t\(.message.text)"' \
+            "$sarif" > findings.tsv
+          echo "CodeQL findings: $(wc -l < findings.tsv)"
+          cat findings.tsv
+          if awk -F'\t' '$1 >= 7.0 { bad=1 } END { exit !bad }' findings.tsv; then
+            echo "::error::High/critical CodeQL findings present"; exit 1
+          fi
