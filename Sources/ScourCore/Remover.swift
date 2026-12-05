@@ -106,4 +106,21 @@ public enum Remover {
             return "Finder could not remove the item (\(ns.code))."
         }
     }
+
+    /// Empties the Trash through Finder (`fndr/empt`), the same as Finder ▸ Empty Trash. Returns an error message or nil.
+    public static func emptyTrash() -> String? {
+        let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
+        let event = NSAppleEventDescriptor(eventClass: fourCC("fndr"), eventID: fourCC("empt"),
+                                           targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID),
+                                           transactionID: AETransactionID(kAnyTransactionID))
+        do {
+            _ = try event.sendEvent(options: [.waitForReply, .canInteract], timeout: 300)
+            return nil
+        } catch {
+            let ns = error as NSError
+            if ns.code == -1743 { return "Scour is not allowed to control Finder (System Settings › Privacy & Security › Automation)." }
+            if ns.code == -128 { return "Cancelled by user." }
+            return "Finder could not empty the Trash (\(ns.code))."
+        }
+    }
 }

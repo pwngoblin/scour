@@ -24,6 +24,17 @@ final class SmokeTests: XCTestCase {
         let threats = t("malware quick") { MalwareScanner(families: sigs.db).scan(.init(deep: false)) { _, _ in } }
         print("[SMOKE] sigs=\(sigs.version) threats=\(threats.count)")
         for th in threats { print("    \(th.severity.label) \(th.title) — \(th.url.path)") }
+        let models = t("ai models") { AIModelScanner.scan() }
+        for m in models { print("    [AI] \(m.source.rawValue) \(m.name) \(m.size / 1_000_000)MB") }
+        let dev = t("dev junk") { DevJunkScanner.scan() }
+        for d in dev.prefix(12) { print("    [DEV] \(d.category.rawValue) \(d.name) \(d.size / 1_000_000)MB") }
+        if case .items(let dk) = DockerScanner.scan() {
+            print("[SMOKE] docker items=\(dk.count) " + Dictionary(grouping: dk, by: \.kind).map { "\($0.key.rawValue)=\($0.value.count)/\($0.value.reduce(0) { $0 + $1.size } / 1_000_000)MB" }.sorted().joined(separator: " "))
+            for d in dk.prefix(4) { print("    [DOCKER] \(d.kind.rawValue) \(d.name) \(d.size / 1_000_000)MB inUse=\(d.inUse)") }
+        } else { print("[SMOKE] docker not available") }
+        let mcp = t("mcp") { MCPScanner.scan() }
+        for m in mcp { print("    [MCP] \(m.client) \(m.name) removable=\(m.removable) env=\(m.envCount) :: \(m.command.prefix(70))") }
+        for c in MCPScanner.runtimeCaches() { print("    [CACHE] \(c.name) \(c.size / 1_000_000)MB") }
         print("[SMOKE] purge space=\(String(describing: Purgeable.space())) snapshots=\(Purgeable.localSnapshots())")
         let (root, st) = t("space ~/Library") { SpaceScanner().scan(root: URL(fileURLWithPath: NSHomeDirectory() + "/Library"), minItemSize: 2 << 20) { _, _, _ in } }
         print("[SMOKE] space size=\(root.size / 1_000_000)MB items=\(st.items) unreadable=\(st.unreadable) top=" + root.children.sorted{$0.size>$1.size}.prefix(5).map{"\($0.name):\($0.size/1_000_000)MB"}.joined(separator: ","))

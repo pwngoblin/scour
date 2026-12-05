@@ -47,13 +47,14 @@ public enum Proc {
     ///   - maxOutput: bytes retained per stream (excess is drained and discarded).
     public static func run(_ executable: String, _ args: [String],
                            timeout: TimeInterval = 60,
-                           maxOutput: Int = 4 << 20) throws -> Result {
+                           maxOutput: Int = 4 << 20,
+                           extraEnvironment: [String: String] = [:]) throws -> Result {
         guard executable.hasPrefix("/") else { throw Failure.notAbsolute(executable) }
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: executable)
         p.arguments = args
-        p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"]
+        p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"].merging(extraEnvironment) { _, new in new }
         p.standardInput = FileHandle.nullDevice
         let outPipe = Pipe(), errPipe = Pipe()
         p.standardOutput = outPipe

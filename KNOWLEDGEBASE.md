@@ -65,3 +65,29 @@
 - Known limits: no BTM (Login Items) enumeration (needs root `sfltool`); no browser-extension scan;
   receipts are not used for leftovers; deleting snapshots may need admin (tmutil error surfaced);
   group rows in Leftovers still show "Zero KB" for TCC-blocked group containers.
+
+## 2026-12-05 redesign
+- UI: plain large-title headers (no icon tiles), shadow cards (`.card()`), material action bar.
+- Space Lens: nested treemap (1 level peek), click=select / double-click=open, % per row, "Largest Files" mode,
+  `CoverageStrip` reconciles Mapped vs Disk used (gap = no FDA / snapshots / purgeable). Overview legend relabelled.
+- HIG pass: `FeatureHeader` now puts actions in the window toolbar (`.primaryAction`) + one-line subtitle; title is the nav title.
+- New pane **AI & MCP** (`AIModels.swift`, `MCPScanner.swift`, `AIModelsView.swift`): Ollama (manifests+blobs, refcounted, honours OLLAMA_MODELS),
+  LM Studio, HF hub, GPT4All, Jan, Whisper, Torch, ComfyUI → all removal via `Remover` (Trash). MCP servers from Claude Desktop/Cursor/Windsurf/VS Code
+  can be removed (JSON edit + `.scour-backup`); Claude Code (`~/.claude.json`) and Zed are read-only. Env values are never displayed. 2 new tests.
+- **Scanner rewrite (2026-12-05):** `SpaceScanner` now uses `getattrlistbulk` + parallel per-directory tasks (OperationQueue),
+  folds small files while reading (no node per file), hard links deduped by fileID. Sizes identical to the old fts walker;
+  ~Library 14.0s→5.0s, ~/ 24.8s→7.1s in a debug build. Tests: `ScannerTests`.
+- **UI rebuild (HIG):** `Theme.swift` (Metrics, `.pane(subtitle:)`): subtitle in title bar (`navigationSubtitle`), actions in window toolbar,
+  no in-content headers. Overview/Purgeable use grouped `Form` (System Settings style); Settings is a tabbed window; flat banners/badges,
+  `.bar` action bar. Min text size 10 pt.
+- **Dashboard + stats:** `UsageStore` (core) writes ~/Library/Application Support/Scour/usage.json (0600, dir 0700, atomic, symlink/owner/size checked, no paths). `Usage.shared` records after every Trash op; Overview is a dashboard (tiles, Swift Charts per tool, suggestions).
+- **Space Lens v2:** modes Folders/Files/Duplicates; search + type + age filters; ▲▼ growth vs last scan (`ScanHistory`, history.json 0600); Quick Look (space); drag rows to Finder; duplicates via SHA-256 (`DuplicateFinder`), one copy always kept; `SecureJSON` shared by UsageStore/ScanHistory; `FileKind`.
+- **Scanner fix (2026-12-05):** skip every other mount point (`getmntinfo`) — previously /System/Volumes/* firmlink target, cryptex/simulator images were walked
+  again: "/" took 126 s and mapped 630 GB on a 500 GB disk. Now 15.2 s (release), 222 GB mapped, 2.1M items.
+- **Developer Junk pane** (`DevJunk.swift`): tool caches + project build folders (node_modules/target/.build/Pods/venv… only with a sibling marker file, never descends into build dirs). Build folders are opt-in (not pre-selected).
+- **Empty Trash**: `Remover.emptyTrash()` (Finder `fndr/empt` Apple Event) from the Overview Trash tile, with confirmation.
+- Uninstaller uses `HSplitView` (resizable list/detail).
+- **Docker** (`Docker.swift`): `docker system df -v --format json` via `Proc` (argv only, HOME passed explicitly), tolerant parser, IDs/volume names regex-validated, removal via `docker image|container|volume rm` / `builder prune` (never `-f`). Volumes never pre-selected. Parser not yet verified against a live daemon (Docker was stopped when built).
+- **Purge preview:** `PurgePlanSheet` lists what each action does; snapshots individually selectable.
+- **Uninstaller:** HSplitView, sidebar-style app list, header with total size, per-kind tri-state sections, Select menu.
+- **Security audit (2026-12-05):** one finding fixed: MCP config backup was default-mode (0644) → now 0600, original mode preserved. See `GOAL.md` for scope; version 1.1.0.

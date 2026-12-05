@@ -1,6 +1,6 @@
 # Scour
 
-A lean, native, offline Mac cleaner. Pure Swift + SwiftUI, zero dependencies, ~41 MB idle memory.
+A lean, native, offline Mac cleaner. Pure Swift + SwiftUI, zero dependencies, a fast parallel disk scanner.
 
 | Feature | What it does |
 |---|---|
@@ -8,10 +8,13 @@ A lean, native, offline Mac cleaner. Pure Swift + SwiftUI, zero dependencies, ~4
 | **Leftovers** | Finds support files from apps that are no longer installed. It checks against the apps on disk and against LaunchServices. |
 | **Malware Scan** | Offline scan for known indicators (paths, launchd labels, bundle IDs, SHA-256) plus persistence heuristics: temp-folder or hidden programs, fake `com.apple.*` jobs, `curl \| sh` loaders, hidden unsigned binaries and broken signatures. Has a quick mode and a deep mode. |
 | **Launch Agents** | Shows every user agent, global agent and daemon: running state, code signature and missing programs. You can stop a job for this session or remove it. |
-| **Space Lens** | Scans the home folder, the whole disk or any folder into a size treemap you can drill into. Small items are grouped so memory stays bounded. |
-| **Purgeable Space** | Shows purgeable space. Can delete local Time Machine snapshots, ask macOS to purge, or force a release by filling the disk with a temporary file, with a safety floor. |
+| **Space Lens** | Scans the home folder, the whole disk (about 15 s on an SSD) or any folder into a treemap you can drill into. Also a file list with type and age filters, duplicate finder (SHA-256), growth since your last scan, Quick Look and drag out to Finder. |
+| **AI & MCP** | Finds local models (Ollama, LM Studio, Hugging Face, GPT4All, Jan, Whisper…) and MCP servers configured in Claude Desktop, Cursor, Windsurf and VS Code. Removes models via the Trash and MCP entries with a private backup. |
+| **Developer Junk** | Xcode data, package-manager caches, project build folders (`node_modules`, `target`, `.build`…) and Docker images, stopped containers, volumes and build cache. Docker items are removed by Docker itself. |
+| **Purgeable Space** | Shows purgeable space. Can delete chosen local Time Machine snapshots, ask macOS to purge, or force a release by filling the disk with a temporary file, with a safety floor. Every action shows what it will do before it runs. |
+| **Overview** | A dashboard: storage, space cleaned so far (a tiny private stats file, no paths), Trash size with Empty Trash, and suggestions. |
 
-Every removal goes to the **Trash**, so it can be undone. Root-owned items are passed to Finder, which shows the standard macOS administrator prompt. Scour itself never runs as root.
+Every file removal goes to the **Trash**, so it can be undone. The exceptions are Docker items (removed by Docker) and Empty Trash, and both ask first. Root-owned items are passed to Finder, which shows the standard macOS administrator prompt. Scour itself never runs as root.
 
 ## Build & run
 

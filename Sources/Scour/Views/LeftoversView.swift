@@ -62,6 +62,7 @@ final class LeftoversModel {
             }
             checked.subtract(removed)
             working = false
+            Usage.shared.record(.leftovers, report)
             banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
         }
     }
@@ -73,16 +74,16 @@ struct LeftoversView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FeatureHeader(title: "Leftovers",
-                          subtitle: "Support files whose app is no longer on this Mac. Folders that may hold your data are not pre-selected.",
-                          symbol: Pane.leftovers.symbol, tint: Pane.leftovers.tint) {
-                Button { model.scan() } label: { Label(model.scanned ? "Rescan" : "Scan", systemImage: "magnifyingglass") }
-                    .buttonStyle(.borderedProminent).keyboardShortcut("r").disabled(model.scanning)
-            }
             FDABanner()
             if let b = model.banner { ResultBanner(text: b.text, isError: b.error) { model.banner = nil } }
-            Divider()
             VStack(spacing: 0) { content }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .pane(subtitle: "Support files whose app is no longer on this Mac. Folders that may hold your data are not pre-selected.") {
+            ToolbarItemGroup(placement: .primaryAction) {
+            Button { model.scan() } label: { Label(model.scanned ? "Rescan" : "Scan", systemImage: "magnifyingglass") }
+                .buttonStyle(.borderedProminent).keyboardShortcut("r").disabled(model.scanning)
+            
+            }
         }
         .trashConfirmation(isPresented: $confirm, count: model.checkedItems.count, bytes: model.checkedBytes) {
             model.remove()
@@ -98,7 +99,7 @@ struct LeftoversView: View {
             } description: {
                 Text("Scour compares every bundle-identified item in your Library folders against the apps installed on this Mac.")
             } actions: {
-                Button("Scan Now") { model.scan() }.buttonStyle(.borderedProminent)
+                Button("Scan Now") { model.scan() }.buttonStyle(.borderedProminent).controlSize(.large)
             }
         } else if model.groups.isEmpty {
             ContentUnavailableView("No Leftovers Found", systemImage: "sparkles",

@@ -52,6 +52,7 @@ final class LaunchModel {
         let targets = items.filter { ids.contains($0.id) }
         Task {
             let report = await Task.detached { LaunchItems.remove(targets) }.value
+            Usage.shared.record(.launchItems, report)
             banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
             selection = []
             scan()
@@ -65,17 +66,6 @@ struct LaunchItemsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FeatureHeader(title: "Launch Agents",
-                          subtitle: "Jobs that start at login or boot. Disable anything you don't recognize.",
-                          symbol: Pane.launchItems.symbol, tint: Pane.launchItems.tint) {
-                Picker("Filter", selection: $model.filter) {
-                    ForEach(LaunchModel.Filter.allCases, id: \.self) { Text($0.rawValue) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                Button { model.scan() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Rescan (⌘R)")
-                    .keyboardShortcut("r").disabled(model.scanning)
-            }
             if let b = model.banner { ResultBanner(text: b.text, isError: b.error) { model.banner = nil } }
             Divider()
             if model.scanning && model.items.isEmpty {
@@ -93,6 +83,18 @@ struct LaunchItemsView: View {
                     Text("\(model.items.count) items · \(model.items.filter(\.loaded).count) running")
                         .font(.callout).foregroundStyle(.secondary)
                 }
+            }
+        }
+        .pane(subtitle: "Jobs that start at login or boot. Disable anything you don't recognize.") {
+            ToolbarItemGroup(placement: .primaryAction) {
+            Picker("Filter", selection: $model.filter) {
+                ForEach(LaunchModel.Filter.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Button { model.scan() } label: { Image(systemName: "arrow.clockwise") }
+                .help("Rescan (⌘R)")
+                .keyboardShortcut("r").disabled(model.scanning)
+            
             }
         }
         .searchable(text: $model.search, placement: .toolbar, prompt: "Filter by label or path")

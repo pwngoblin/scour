@@ -2,44 +2,21 @@ import SwiftUI
 import AppKit
 import ScourCore
 
-// MARK: - Header
-
-struct FeatureHeader<Trailing: View>: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let tint: Color
-    @ViewBuilder var trailing: Trailing
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title2.weight(.semibold))
-                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 12)
-            trailing
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-    }
-}
-
 // MARK: - Progress
 
 struct ScanningView: View {
     let title: String
     let detail: String
+    var fraction: Double? = nil
     var onCancel: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 14) {
-            ProgressView().controlSize(.large)
+            if let f = fraction {
+                ProgressView(value: min(max(f, 0), 1)).frame(width: 260)
+            } else {
+                ProgressView().controlSize(.large)
+            }
             Text(title).font(.headline)
             Text(detail).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle).frame(maxWidth: 520)
@@ -67,10 +44,9 @@ struct FDABanner: View {
                 Button("Open Settings") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettingsURL) }
                 Button("Re-check") { app.refreshPermissions() }
             }
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.orange.opacity(0.25), lineWidth: 1))
-            .padding(.horizontal, 24).padding(.bottom, 8)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
+            .padding(.horizontal, Metrics.page).padding(.bottom, Metrics.tight)
         }
     }
 }
@@ -89,10 +65,9 @@ struct ResultBanner: View {
             Button { onDismiss() } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless).help("Dismiss")
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.separator, lineWidth: 1))
-        .padding(.horizontal, 24).padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background((isError ? Color.orange : Color.green).opacity(0.12), in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
+        .padding(.horizontal, Metrics.page).padding(.bottom, Metrics.tight)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
@@ -218,11 +193,10 @@ struct ActionBar<Leading: View>: View {
             Button(role: role, action: action) { Text(actionTitle).frame(minWidth: 90) }
                 .buttonStyle(.borderedProminent)
                 .tint(role == .destructive ? .red : .accentColor)
-                .controlSize(.large)
                 .disabled(selectedCount == 0 || disabled)
                 .keyboardShortcut(.delete, modifiers: .command)
         }
-        .padding(.horizontal, 24).padding(.vertical, 12)
+        .padding(.horizontal, Metrics.page).padding(.vertical, 10)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }

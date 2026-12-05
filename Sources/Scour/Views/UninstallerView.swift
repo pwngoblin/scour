@@ -131,6 +131,7 @@ final class UninstallerModel {
                 return Remover.trash(urls, sizes: sizeMap)
             }.value
             working = false
+            Usage.shared.record(.uninstaller, report)
             banner = (report.summary + (report.failed.first.map { " (\($0.reason))" } ?? ""), !report.failed.isEmpty)
             if report.removed.contains(where: { $0.standardizedFileURL == app.url.standardizedFileURL }) {
                 apps.removeAll { $0.id == app.id }
@@ -161,25 +162,25 @@ struct UninstallerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FeatureHeader(title: "Uninstaller",
-                          subtitle: "Select an app to see every file it installed. Drop an app here to select it.",
-                          symbol: Pane.uninstaller.symbol, tint: Pane.uninstaller.tint) {
-                Picker("Sort", selection: $model.sort) {
-                    ForEach(UninstallerModel.SortOrder.allCases, id: \.self) { Text($0.rawValue) }
-                }
-                .pickerStyle(.segmented).frame(width: 140).labelsHidden()
-                Button { model.load() } label: { Label("Reload", systemImage: "arrow.clockwise") }
-                    .keyboardShortcut("r")
-            }
             FDABanner()
             if let b = model.banner {
                 ResultBanner(text: b.text, isError: b.error) { model.banner = nil }
             }
             Divider()
-            HStack(spacing: 0) {
-                appList.frame(width: 300)
-                Divider()
-                detail.frame(maxWidth: .infinity)
+            HSplitView {
+                appList.frame(minWidth: 240, idealWidth: 300, maxWidth: 420)
+                detail.frame(minWidth: 380, maxWidth: .infinity)
+            }
+        }
+        .pane(subtitle: "Select an app to see every file it installed. Drop an app here to select it.") {
+            ToolbarItemGroup(placement: .primaryAction) {
+            Picker("Sort", selection: $model.sort) {
+                ForEach(UninstallerModel.SortOrder.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented).frame(width: 140).labelsHidden()
+            Button { model.load() } label: { Label("Reload", systemImage: "arrow.clockwise") }
+                .keyboardShortcut("r")
+            
             }
         }
         .searchable(text: $model.search, placement: .toolbar, prompt: "Search apps")
@@ -211,24 +212,28 @@ struct UninstallerView: View {
             } else {
                 List(model.visibleApps, selection: Binding(get: { model.selectedID }, set: { model.select($0) })) { app in
                     HStack(spacing: 10) {
-                        FileIcon(url: app.url, size: 28)
+                        FileIcon(url: app.url, size: 32)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(app.name).lineLimit(1)
-                            Text(app.version.isEmpty ? app.bundleID : app.version)
+                            Text(app.version.isEmpty ? app.bundleID : "Version \(app.version)")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        Spacer()
+                        Spacer(minLength: 4)
                         if let s = model.sizes[app.id] {
-                            Text(Fmt.bytes(s)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(Fmt.bytes(s)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                         } else {
                             ProgressView().controlSize(.mini)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 3)
                     .tag(app.id)
                     .contextMenu { RevealMenu(url: app.url) }
                 }
-                .listStyle(.inset)
+                .listStyle(.sidebar)
+                .overlay(alignment: .bottom) {
+                    Text("\(model.visibleApps.count) apps").font(.caption).foregroundStyle(.secondary)
+                        .padding(6).frame(maxWidth: .infinity).background(.bar)
+                }
             }
         }
     }
@@ -236,55 +241,85 @@ struct UninstallerView: View {
     @ViewBuilder private var detail: some View {
         if let app = model.selectedApp {
             VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    FileIcon(url: app.url, size: 56)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(app.name).font(.title3.weight(.semibold))
-                        Text("\(app.bundleID)\(app.version.isEmpty ? "" : " · \(app.version)")")
-                            .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                        if let s = model.signature {
-                            Label(s.label + (s.teamID.map { " · Team \($0)" } ?? ""),
-                                  systemImage: s.isTrustedPublisher ? "checkmark.seal" : "exclamationmark.triangle")
-                                .font(.caption).foregroundStyle(s.isTrustedPublisher ? Color.secondary : Color.orange)
-                        }
-                    }
-                    Spacer()
-                }
-                .padding(20)
+                header(app)
                 Divider()
                 if model.resolving {
                     ScanningView(title: "Looking for related files…", detail: app.bundleID)
                 } else {
                     List {
                         ForEach(groupedKinds, id: \.self) { kind in
+                            let rows = model.related.filter { $0.kind == kind }
                             Section {
-                                ForEach(model.related.filter { $0.kind == kind }) { item in
+                                ForEach(rows) { item in
                                     FoundItemRow(item: item, isOn: Binding(
                                         get: { model.checked.contains(item.id) },
                                         set: { on in if on { model.checked.insert(item.id) } else { model.checked.remove(item.id) } }))
                                 }
                             } header: {
-                                Label(kind.rawValue, systemImage: kind.symbol)
+                                HStack(spacing: 8) {
+                                    TriStateCheckbox(state: state(of: rows)) { on in
+                                        for r in rows { if on { model.checked.insert(r.id) } else { model.checked.remove(r.id) } }
+                                    }
+                                    Label(kind.rawValue, systemImage: kind.symbol)
+                                    Spacer()
+                                    Text(Fmt.bytes(rows.reduce(0) { $0 + $1.size })).monospacedDigit()
+                                }
                             }
                         }
                     }
                     .listStyle(.inset)
                 }
                 ActionBar(selectedCount: model.checkedItems.count, selectedBytes: model.checkedBytes,
-                          actionTitle: model.checkedItems.contains { $0.kind == .application } ? "Uninstall" : "Remove",
+                          actionTitle: model.checkedItems.contains { $0.kind == .application } ? "Uninstall" : "Remove Files",
                           disabled: model.working || model.resolving, action: { confirm = true }) {
-                    Button("Select All") { model.checked = Set(model.related.map(\.id)) }
-                    Button("Keep App, Reset Data") {
-                        model.checked = Set(model.related.filter { $0.kind != .application }.map(\.id))
+                    Menu("Select") {
+                        Button("Everything") { model.checked = Set(model.related.map(\.id)) }
+                        Button("Support Files Only (Keep App)") {
+                            model.checked = Set(model.related.filter { $0.kind != .application }.map(\.id))
+                        }
+                        Divider()
+                        Button("Nothing") { model.checked = [] }
                     }
-                    .help("Remove only support files, keeping the app itself.")
+                    .menuStyle(.button).fixedSize()
                     if model.working { ProgressView().controlSize(.small) }
                 }
             }
         } else {
-            ContentUnavailableView("Select an App", systemImage: "app.dashed",
-                                   description: Text("Choose an app on the left, or drop one from Finder."))
+            ContentUnavailableView {
+                Label("Select an App", systemImage: "app.dashed")
+            } description: {
+                Text("Pick an app on the left, or drop one from Finder, to see everything it installed.")
+            }
         }
+    }
+
+    private func header(_ app: InstalledApp) -> some View {
+        HStack(spacing: 16) {
+            FileIcon(url: app.url, size: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(app.name).font(.title2.weight(.semibold))
+                Text(app.version.isEmpty ? app.bundleID : "Version \(app.version) · \(app.bundleID)")
+                    .font(.callout).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1)
+                if let s = model.signature {
+                    Label(s.label + (s.teamID.map { " · Team \($0)" } ?? ""),
+                          systemImage: s.isTrustedPublisher ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(s.isTrustedPublisher ? Color.secondary : Color.orange)
+                }
+            }
+            Spacer()
+            if !model.resolving {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(Fmt.bytes(model.related.reduce(0) { $0 + $1.size })).font(.title2.weight(.semibold).monospacedDigit())
+                    Text("in \(model.related.count) item\(model.related.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(Metrics.page)
+    }
+
+    private func state(of rows: [FoundItem]) -> Bool? {
+        let on = rows.filter { model.checked.contains($0.id) }.count
+        return on == 0 ? false : (on == rows.count ? true : nil)
     }
 
     private var groupedKinds: [LibraryLocations.Kind] {
